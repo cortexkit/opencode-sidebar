@@ -46,6 +46,7 @@ lockfile_v1() {
   }
 }
 export NO_COLOR=1
+run_step source-size bun scripts/check-source-size.mjs
 run_step lockfile-version lockfile_v1
 run_step frozen-lockfile bun install --frozen-lockfile
 run_step build bun run build
