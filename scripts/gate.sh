@@ -32,11 +32,6 @@ run_step() {
   printf '\n== %s ==\n' "$step"
   "$@"
 }
-ignored_files() {
-  local tracked
-  tracked=$(git ls-files -ci --exclude-standard -- .cortexkit)
-  test -z "$tracked" || { printf '%s\n' "$tracked"; return 1; }
-}
 # CI installs with Bun 1.3.14 too, which can't read the lockfile version 2 that
 # Bun 1.4 writes. Regenerate bun.lock with Bun 1.3.14 when this fails.
 lockfile_v1() {
@@ -53,7 +48,7 @@ run_step build bun run build
 run_step types bun run types
 run_step lint bun run lint
 run_step format bun run format:check
-run_step ignored-cortexkit ignored_files
+run_step cortexkit-layout scripts/check-cortexkit-layout.sh
 if [[ $fast == --fast ]]; then finished=1; exit 0; fi
 run_step tests bun test
 run_step peer-floor bun run check:floor
