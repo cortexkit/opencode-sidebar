@@ -3,6 +3,5 @@ dist/
 target/
 .cortexkit/*
 !.cortexkit/release-notes/
-!.cortexkit/skills/
 !.cortexkit/rules/
 !.cortexkit/WORKER.md
