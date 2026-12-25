@@ -266,6 +266,36 @@ try {
     setData({ ...account, collapsedQuotaText: 'live quota text' })
     assert.ok((await snapshot(view)).chars.includes('live quota text ●'))
     assert.equal(mounts, 1)
+  } else if (phase === 'refresh') {
+    const long = 'a label much too long for the row it stands in, and longer'
+    // New objects at every level, as from a plugin that maps its state anew.
+    const refreshed = (): AccountView => ({
+      ...account,
+      label: long,
+      groups: [
+        {
+          rows: [firstPart, secondPart].map((part) => ({
+            part: { ...part },
+            pace: { text: long.repeat(2), tone: 'warning' },
+          })),
+        },
+      ],
+    })
+    const drawn: string[] = []
+    view.renderer.addPostProcessFn(() => {
+      drawn.push(view.captureCharFrame())
+    })
+    for (const next of [false, true]) {
+      setCollapsed(next)
+      setData(refreshed())
+      const settled = (await snapshot(view)).chars
+      assert.ok(settled.includes('…'))
+      drawn.length = 0
+      setData(refreshed())
+      for (let pass = 0; pass < 3; pass++) await view.renderOnce()
+      assert.equal(drawn.length, 3)
+      for (const frame of drawn) assert.equal(frame, settled)
+    }
   } else {
     throw new Error(`Unknown phase: ${phase}`)
   }

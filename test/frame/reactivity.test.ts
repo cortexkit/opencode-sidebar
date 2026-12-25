@@ -11,6 +11,7 @@ for (const [phase, description] of [
     'gauge-theme',
     'gauge theme clearing and restoration, matching fresh colours',
   ],
+  ['refresh', 'every frame after a refresh with new account objects'],
   ['gauge-values', 'gauge readings, custom thresholds and appearance changes'],
 ] as const) {
   test(`shared sidebar draws quota bars on ${description}`, async () => {

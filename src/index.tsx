@@ -111,6 +111,8 @@ export interface SidebarFrameProps {
 
 type FrameContextProps = Omit<SidebarFrameProps, 'theme'> & {
   theme: SidebarTheme
+  /** The frame's width at its last layout, or 0 before the first. */
+  lastWidth: () => number
 }
 
 const FrameContext = createContext<FrameContextProps>()
@@ -120,6 +122,24 @@ function frameContext(): FrameContextProps {
   if (!context)
     throw new Error('Sidebar primitives must be inside SidebarFrame')
   return context
+}
+
+/**
+ * The width a row fits its text to: its own once laid out. A row that mounts
+ * into a drawn frame starts with the frame's width, or its whole text would show
+ * for one frame. A plugin that passes new account objects mounts new rows at
+ * every refresh.
+ */
+function createRowWidth() {
+  const [width, setWidth] = createSignal(frameContext().lastWidth())
+  let row: { width: number } | undefined
+  return {
+    width,
+    ref: (element: { width: number }) => {
+      row = element
+    },
+    onSizeChange: () => setWidth(row?.width ?? 0),
+  }
 }
 
 function displayWidth(text: string): number {
@@ -168,18 +188,16 @@ export function SidebarStatRow(props: {
   tone?: Tone
 }) {
   const context = frameContext()
-  const [width, setWidth] = createSignal(0)
-  let row: { width: number } | undefined
+  const measured = createRowWidth()
+  const width = measured.width
   const value = () =>
     width() <= 0
       ? props.value
       : fitText(props.value, width() - displayWidth(props.label) - 1)
   return (
     <box
-      ref={(element: { width: number }) => {
-        row = element
-      }}
-      onSizeChange={() => setWidth(row?.width ?? 0)}
+      ref={measured.ref}
+      onSizeChange={measured.onSizeChange}
       width='100%'
       flexDirection='row'
       justifyContent='space-between'
@@ -264,8 +282,8 @@ export interface SidebarGaugeRowProps {
 
 export function SidebarGaugeRow(props: SidebarGaugeRowProps) {
   const context = frameContext()
-  const [columns, setColumns] = createSignal(0)
-  let row: { width: number } | undefined
+  const measured = createRowWidth()
+  const columns = measured.width
   const known = () => props.used !== undefined && Number.isFinite(props.used)
   const used = () => Math.max(0, Math.min(100, props.used ?? 0))
   const figure = () =>
@@ -314,10 +332,8 @@ export function SidebarGaugeRow(props: SidebarGaugeRowProps) {
   const tone = () => (known() ? usageTone(used(), appearance()) : 'textMuted')
   return (
     <box
-      ref={(element: { width: number }) => {
-        row = element
-      }}
-      onSizeChange={() => setColumns(row?.width ?? 0)}
+      ref={measured.ref}
+      onSizeChange={measured.onSizeChange}
       width='100%'
       flexDirection='row'
       justifyContent='space-between'
@@ -364,8 +380,8 @@ function QuotaRow(props: {
   showReset: boolean
 }) {
   const context = frameContext()
-  const [columns, setColumns] = createSignal(0)
-  let row: { width: number } | undefined
+  const measured = createRowWidth()
+  const columns = measured.width
   const label = () =>
     props.part.name +
     ' '.repeat(Math.max(0, props.labelWidth - displayWidth(props.part.name)))
@@ -404,10 +420,8 @@ function QuotaRow(props: {
   return (
     <>
       <box
-        ref={(element: { width: number }) => {
-          row = element
-        }}
-        onSizeChange={() => setColumns(row?.width ?? 0)}
+        ref={measured.ref}
+        onSizeChange={measured.onSizeChange}
         width='100%'
         flexDirection='row'
         justifyContent='space-between'
@@ -506,8 +520,8 @@ function QuotaRow(props: {
 
 function CollapsedAccountRow(props: { account: AccountView }) {
   const context = frameContext()
-  const [width, setWidth] = createSignal(0)
-  let row: { width: number } | undefined
+  const measured = createRowWidth()
+  const width = measured.width
   const hasQuota = () => props.account.hasQuota
   const text = () =>
     hasQuota()
@@ -527,10 +541,8 @@ function CollapsedAccountRow(props: { account: AccountView }) {
     muted() ? 'textMuted' : (props.account.collapsed?.quotaTone ?? 'success')
   return (
     <box
-      ref={(element: { width: number }) => {
-        row = element
-      }}
-      onSizeChange={() => setWidth(row?.width ?? 0)}
+      ref={measured.ref}
+      onSizeChange={measured.onSizeChange}
       width='100%'
       flexDirection='row'
       justifyContent='space-between'
@@ -567,8 +579,8 @@ function CollapsedAccountRow(props: { account: AccountView }) {
 
 function AccountBlock(props: { account: AccountView; marginTop: number }) {
   const context = frameContext()
-  const [columns, setColumns] = createSignal(0)
-  let block: { width: number } | undefined
+  const measured = createRowWidth()
+  const columns = measured.width
   const rows = () => props.account.groups.flatMap((group) => group.rows)
   const labelWidth = () =>
     Math.max(
@@ -626,10 +638,8 @@ function AccountBlock(props: { account: AccountView; marginTop: number }) {
     props.account.groups.some((group) => group.rows.length > 0)
   return (
     <box
-      ref={(element: { width: number }) => {
-        block = element
-      }}
-      onSizeChange={() => setColumns(block?.width ?? 0)}
+      ref={measured.ref}
+      onSizeChange={measured.onSizeChange}
       width='100%'
       flexDirection='column'
       marginTop={props.marginTop}
@@ -709,8 +719,10 @@ export function SidebarFrame(props: SidebarFrameProps) {
     !canCollapse()
       ? props.header.badge
       : `${props.collapsed ? '\u25b6' : '\u25bc'} ${props.header.badge}`
+  let frame: { width: number } | undefined
   // Missing semantic colors inherit normal text; an unset palette uses terminal defaults.
   const context = mergeProps(props, {
+    lastWidth: () => frame?.width ?? 0,
     get theme(): SidebarTheme {
       const theme = props.theme
       return {
@@ -743,7 +755,13 @@ export function SidebarFrame(props: SidebarFrameProps) {
   }
   return (
     <FrameContext.Provider value={context}>
-      <box width='100%' flexDirection='column'>
+      <box
+        ref={(element: { width: number }) => {
+          frame = element
+        }}
+        width='100%'
+        flexDirection='column'
+      >
         {/* Blocked accounts retain their own indicators; the header always keeps its version. */}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: OpenTUI terminal widgets do not have DOM roles */}
         <box
